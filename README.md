@@ -2,7 +2,7 @@
 
 Porta do simulador interativo de Autômatos Finitos (AFD/AFND) originalmente desenvolvido em Haskell com Raylib. Esta versão reimplementa o sistema em **SWI-Prolog** com interface web servida via servidor HTTP nativo, mantendo o estilo visual NieR da versão original.
 
-[Versão original em Haskell](https://github.com/vimi-tt/Automata-Playground/tree/main/Prolog)
+[Versão original em Prolog](https://github.com/vimi-tt/Automata-Playground/tree/main/Prolog)
 
 ## 🚀 Funcionalidades
 
