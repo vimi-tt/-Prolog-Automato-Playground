@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AFND // AUTOMATO PLAYGROUND</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;400;600&display=swap');
+
+  :root {
+    --bg:       #D9D4BE;
+    --bg-sim:   #CDC8B9;
+    --text:     #4A473E;
+    --accent:   #B4AF9B;
+    --line:     #96917D;
+    --active:   #BEA050;
+    --final:    #A04646;
+    --panel:    rgba(60,58,52,0.88);
+    --panel-hd: #4A473E;
+    --white:    #F5F2E8;
+    --hover:    #B4AF9B;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    height: 100vh;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 999;
+    opacity: 0.4;
+  }
+
+  /* Border decoration */
+  #border-deco {
+    position: fixed;
+    inset: 10px;
+    border: 1px solid var(--line);
+    pointer-events: none;
+    z-index: 100;
+  }
+  #border-deco::before {
+    content: 'SYSTEM STATUS: ACTIVE';
+    position: absolute;
+    bottom: 8px;
+    left: 16px;
+    font-size: 10px;
+    color: var(--line);
+    letter-spacing: 2px;
+  }
+  #border-deco::after {
+    content: attr(data-version);
+    position: absolute;
+    bottom: 8px;
+    right: 16px;
+    font-size: 10px;
+    color: var(--line);
+    letter-spacing: 2px;
+  }
+
+  /* regras de layout das telas */
+  .tela {
+    display: none;
+    width: 100vw;
+    height: 100vh;
+    position: absolute;
+    top: 0; left: 0;
+  }
+  .tela.ativa { display: flex; }
+
+  /* estilo da tela de menu */
+  #tela-menu {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .menu-titulo {
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 600;
+    font-size: 3rem;
+    letter-spacing: 8px;
+    color: var(--text);
+    margin-bottom: 12px;
+    text-transform: uppercase;
+  }
+  .menu-subtitulo {
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: var(--line);
+    margin-bottom: 60px;
+  }
+  .menu-linha-sep {
+    width: 320px;
+    height: 1px;
+    background: var(--line);
+    margin-bottom: 40px;
+  }
+
+  .btn-menu {
+    width: 320px;
+    height: 48px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    letter-spacing: 3px;
+    cursor: pointer;
+    margin-bottom: 12px;
+    transition: background 0.15s, color 0.15s;
+    text-transform: uppercase;
+    position: relative;
+  }
+  .btn-menu::before {
+    content: '';
+    position: absolute;
+    left: -1px; top: -1px;
+    width: 8px; height: 8px;
+    border-top: 2px solid var(--text);
+    border-left: 2px solid var(--text);
+  }
+  .btn-menu::after {
+    content: '';
+    position: absolute;
+    right: -1px; bottom: -1px;
+    width: 8px; height: 8px;
+    border-bottom: 2px solid var(--text);
+    border-right: 2px solid var(--text);
+  }
+  .btn-menu:hover { background: var(--hover); }
+  .btn-menu:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  /* estilo das telas de seleção */
+  #tela-picker, #tela-lote {
+    flex-direction: column;
+    align-items: center;
+    padding-top: 80px;
+    background: var(--bg);
+  }
+
+  .picker-titulo {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 1.4rem;
+    letter-spacing: 6px;
+    color: var(--text);
+    margin-bottom: 30px;
+    text-transform: uppercase;
+  }
+
+  .lista-arquivos {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 500px;
+    overflow-y: auto;
+    width: 420px;
+  }
+
+  .btn-arquivo {
+    width: 420px;
+    height: 44px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: background 0.12s;
+    text-align: left;
+    padding: 0 20px;
+  }
+  .btn-arquivo:hover { background: var(--hover); }
+  .btn-arquivo.carregado { border-color: var(--active); color: var(--active); }
+
+  .btn-voltar {
+    position: absolute;
+    top: 30px; left: 40px;
+    width: 120px; height: 36px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: background 0.12s;
+    text-transform: uppercase;
+  }
+  .btn-voltar:hover { background: var(--hover); }
+
+  /* estilo da tela de simulação */
+  #tela-simulacao {
+    flex-direction: row;
+    background: var(--bg-sim);
+  }
+
+  /* Painel lateral esquerdo - log */
+  #painel-log {
+    width: 260px;
+    min-width: 260px;
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #painel-log-header {
+    background: var(--panel-hd);
+    padding: 10px 16px;
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: var(--white);
+    text-transform: uppercase;
+  }
+  #log-estados {
+    flex: 1;
+    padding: 12px 16px;
+    overflow-y: auto;
+    font-size: 13px;
+    color: var(--white);
+    line-height: 2;
+  }
+  .log-estado-item {
+    color: var(--active);
+    font-size: 14px;
+  }
+  .log-estado-item::before { content: '> '; }
+
+  /* Área principal */
+  #area-principal {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Barra superior */
+  #barra-top {
+    height: 64px;
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    gap: 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-sim);
+    flex-shrink: 0;
+  }
+
+  .btn-top {
+    height: 36px;
+    padding: 0 16px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: background 0.12s;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .btn-top:hover { background: var(--hover); }
+
+  #input-palavra {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid var(--line);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 15px;
+    letter-spacing: 3px;
+    padding: 4px 8px;
+    width: 220px;
+    outline: none;
+  }
+  #input-palavra:focus { border-bottom-color: var(--text); }
+  #input-palavra::placeholder { color: var(--line); font-size: 11px; }
+
+  #status-resultado {
+    margin-left: auto;
+    padding: 6px 18px;
+    border: 1px solid var(--line);
+    font-size: 12px;
+    letter-spacing: 3px;
+    min-width: 160px;
+    text-align: center;
+    transition: all 0.2s;
+  }
+  #status-resultado.aceito {
+    border-color: #648064;
+    color: #648064;
+    background: rgba(100,128,100,0.08);
+  }
+  #status-resultado.rejeitado {
+    border-color: var(--final);
+    color: var(--final);
+    background: rgba(160,70,70,0.08);
+  }
+
+  /* Canvas do grafo */
+  #grafo-container {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+  #grafo-svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Controles de passo */
+  #controles-passo {
+    height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    border-top: 1px solid var(--line);
+    padding: 0 20px;
+    flex-shrink: 0;
+  }
+  #passo-info {
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: var(--line);
+    min-width: 180px;
+    text-align: center;
+  }
+  .btn-passo {
+    height: 32px;
+    width: 32px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+    font-size: 16px;
+    cursor: pointer;
+    transition: background 0.1s;
+    font-family: monospace;
+  }
+  .btn-passo:hover { background: var(--hover); }
+  .btn-passo:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  /* estilo da tela de resultados em lote */
+  #tela-resultados {
+    flex-direction: column;
+    align-items: center;
+    padding-top: 70px;
+    background: var(--bg);
+    overflow-y: auto;
+  }
+
+  #tabela-resultados {
+    width: 720px;
+    max-width: 90vw;
+    margin-bottom: 40px;
+  }
+
+  .res-linha {
+    border: 1px solid var(--line);
+    margin-bottom: 8px;
+    overflow: hidden;
+  }
+
+  .res-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 18px;
+    cursor: pointer;
+    transition: background 0.12s;
+    user-select: none;
+  }
+  .res-header:hover { background: var(--hover); }
+
+  .res-palavra {
+    font-size: 15px;
+    letter-spacing: 3px;
+  }
+
+  .res-direita {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .res-status {
+    font-size: 11px;
+    letter-spacing: 3px;
+    padding: 4px 12px;
+    border: 1px solid;
+  }
+  .res-status.aceito    { color: #648064; border-color: #648064; background: rgba(100,128,100,0.08); }
+  .res-status.rejeitado { color: var(--final); border-color: var(--final); background: rgba(160,70,70,0.08); }
+
+  .res-toggle {
+    font-size: 12px;
+    color: var(--line);
+    letter-spacing: 1px;
+    transition: transform 0.2s;
+  }
+  .res-toggle.aberto { transform: rotate(90deg); }
+
+  .res-grafo-container {
+    display: none;
+    height: 320px;
+    border-top: 1px solid var(--line);
+    background: var(--bg-sim);
+    position: relative;
+  }
+  .res-grafo-container.aberto { display: block; }
+  .res-grafo-svg { width: 100%; height: 100%; }
+
+  /* regras de desenho do grafo */
+  .node-circle {
+    stroke-width: 2;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  .node-circle.ativo { filter: drop-shadow(0 0 8px rgba(190,160,80,0.7)); }
+  .node-circle.final-state { stroke-width: 3; }
+  .node-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    fill: var(--white);
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+  }
+  .edge-line {
+    stroke: var(--line);
+    stroke-width: 1.8;
+    fill: none;
+    marker-end: url(#arrow);
+  }
+  .edge-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    fill: var(--text);
+    text-anchor: middle;
+  }
+
+  /* Shake animation */
+  @keyframes shake {
+    0%,100% { transform: translate(0,0); }
+    20%      { transform: translate(-6px,-4px); }
+    40%      { transform: translate(6px,4px); }
+    60%      { transform: translate(-4px,6px); }
+    80%      { transform: translate(4px,-6px); }
+  }
+  .shake { animation: shake 0.5s ease; }
+  .flash-red::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: rgba(255,50,50,0.12);
+    pointer-events: none;
+    animation: fadeOut 0.5s forwards;
+    z-index: 50;
+  }
+  @keyframes fadeOut { to { opacity: 0; } }
+
+  /* Scrollbar NieR */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--line); }
+
+  /* Loading */
+  #loading {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(217,212,190,0.85);
+    z-index: 200;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    letter-spacing: 5px;
+    color: var(--text);
+  }
+  #loading.visivel { display: flex; }
+  #loading::after {
+    content: '...';
+    animation: dots 1.2s infinite;
+  }
+  @keyframes dots {
+    0%   { content: '.'; }
+    33%  { content: '..'; }
+    66%  { content: '...'; }
+  }
+
+  .input-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--line);
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+
+<div id="border-deco" data-version="VER. 2.1.0 // PROLOG"></div>
+<div id="loading">PROCESSANDO</div>
+
+<!-- tela de menu -->
+<div id="tela-menu" class="tela ativa">
+  <div class="menu-titulo">AUTOMATO PLAYGROUND</div>
+  <div class="menu-subtitulo">SIMULADOR DE AUTÔMATOS FINITOS NÃO-DETERMINÍSTICOS</div>
+  <div class="menu-linha-sep"></div>
+  <button class="btn-menu" onclick="irPara('picker')">1. CARREGAR (JSON)</button>
+  <button class="btn-menu" id="btn-simular" onclick="irParaSimulacao()" disabled>2. SIMULAR</button>
+  <button class="btn-menu" onclick="irPara('lote')" id="btn-lote" disabled>3. TESTE EM LOTE</button>
+  <button class="btn-menu" onclick="window.close()">4. SAIR</button>
+</div>
+
+<!-- seleção de arquivo de autômato -->
+<div id="tela-picker" class="tela">
+  <button class="btn-voltar" onclick="irPara('menu')">◄ VOLTAR</button>
+  <div class="picker-titulo">SELECIONAR AUTOMATO</div>
+  <div class="lista-arquivos" id="lista-json"></div>
+</div>
+
+<!-- seleção de arquivo de palavras -->
+<div id="tela-lote" class="tela">
+  <button class="btn-voltar" onclick="irPara('menu')">◄ VOLTAR</button>
+  <div class="picker-titulo">SELECIONAR ARQUIVO DE PALAVRAS (.TXT)</div>
+  <div class="lista-arquivos" id="lista-txt"></div>
+</div>
+
+<!-- simulador e visualização do autômato -->
+<div id="tela-simulacao" class="tela">
+  <!-- painel de log -->
+  <div id="painel-log">
+    <div id="painel-log-header">LOG: ESTADOS ATIVOS</div>
+    <div id="log-estados"></div>
+  </div>
+
+  <!-- área do grafo e controles -->
+  <div id="area-principal">
+    <!-- controles superiores -->
+    <div id="barra-top">
+      <button class="btn-top" onclick="irPara('menu')">◄ VOLTAR</button>
+      <button class="btn-top" onclick="resetarSimulacao()">RESET</button>
+      <div style="width:1px;height:30px;background:var(--line);margin:0 4px;"></div>
+      <span class="input-label">INPUT&nbsp;&nbsp;</span>
+      <input id="input-palavra" type="text" placeholder="DIGITE A PALAVRA E ENTER"
+             onkeydown="if(event.key==='Enter') testarPalavra()">
+      <button class="btn-top" onclick="testarPalavra()">TESTAR</button>
+      <div id="status-resultado">AGUARDANDO</div>
+    </div>
+
+    <!-- desenho do automato -->
+    <div id="grafo-container">
+      <svg id="grafo-svg"></svg>
+    </div>
+
+    <!-- navegação por passos -->
+    <div id="controles-passo">
+      <button class="btn-passo" id="btn-prev" onclick="mudarPasso(-1)" disabled>◄</button>
+      <span id="passo-info">NENHUM TESTE ATIVO</span>
+      <button class="btn-passo" id="btn-next" onclick="mudarPasso(1)" disabled>►</button>
+    </div>
+  </div>
+</div>
+
+<!-- resultados de teste em lote -->
+<div id="tela-resultados" class="tela">
+  <button class="btn-voltar" onclick="irPara('menu')">◄ VOLTAR</button>
+  <div class="picker-titulo">RESULTADOS DO TESTE EM LOTE</div>
+  <div id="tabela-resultados"></div>
+</div>
+
+<script>
+// Estado da aplicação
+const Estado = {
+  telaAtual: 'menu',
+  automato: null,          // {alfabeto, estadoInicial, estadosFinais, transicoes}
+  arquivoCarregado: null,
+  historico: [],           // lista de listas de estados por passo
+  passoAtual: 0,
+  palavra: '',
+};
+// Navegação entre telas
+function irPara(tela) {
+  document.querySelectorAll('.tela').forEach(t => t.classList.remove('ativa'));
+  Estado.telaAtual = tela;
+
+  if (tela === 'menu') {
+    document.getElementById('tela-menu').classList.add('ativa');
+    document.getElementById('btn-simular').disabled = !Estado.automato;
+    document.getElementById('btn-lote').disabled = !Estado.automato;
+  } else if (tela === 'picker') {
+    document.getElementById('tela-picker').classList.add('ativa');
+    carregarListaArquivos('json');
+  } else if (tela === 'lote') {
+    document.getElementById('tela-lote').classList.add('ativa');
+    carregarListaArquivos('txt');
+  } else if (tela === 'simulacao') {
+    document.getElementById('tela-simulacao').classList.add('ativa');
+    renderizarGrafo();
+    atualizarLog([Estado.automato?.estadoInicial].filter(Boolean));
+    atualizarPassoInfo();
+  } else if (tela === 'resultados') {
+    document.getElementById('tela-resultados').classList.add('ativa');
+  }
+}
+
+function irParaSimulacao() {
+  if (!Estado.automato) return;
+  resetarSimulacao();
+  irPara('simulacao');
+}
+
+// API calls
+function loading(show) {
+  document.getElementById('loading').classList.toggle('visivel', show);
+}
+
+async function api(method, path, body) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(path, opts);
+  return res.json();
+}
+
+async function carregarListaArquivos(ext) {
+  const data = await api('GET', '/api/automatos');
+  const arquivos = ext === 'json'
+    ? (data.arquivos || [])
+    : (data.palavras  || []);
+  const listaId = ext === 'json' ? 'lista-json' : 'lista-txt';
+  const lista = document.getElementById(listaId);
+  lista.innerHTML = '';
+  if (arquivos.length === 0) {
+    lista.innerHTML = '<div style="color:var(--line);font-size:12px;letter-spacing:2px;padding:20px;">NENHUM ARQUIVO ENCONTRADO</div>';
+    return;
+  }
+  arquivos.forEach(f => {
+    const btn = document.createElement('button');
+    btn.className = 'btn-arquivo' + (f === Estado.arquivoCarregado ? ' carregado' : '');
+    btn.textContent = f;
+    if (ext === 'json') btn.onclick = () => selecionarAutomato(f);
+    else btn.onclick = () => executarLote(f);
+    lista.appendChild(btn);
+  });
+}
+
+async function selecionarAutomato(arquivo) {
+  loading(true);
+  const data = await api('POST', '/api/carregar', { arquivo });
+  loading(false);
+  if (data.erro) { alert('Erro: ' + data.erro); return; }
+  Estado.automato = data.automato;
+  Estado.arquivoCarregado = arquivo;
+  irPara('menu');
+}
+
+async function testarPalavra() {
+  const input = document.getElementById('input-palavra');
+  const palavra = input.value.trim();
+  if (!palavra || !Estado.automato) return;
+  loading(true);
+  const data = await api('POST', '/api/testar', { palavra });
+  loading(false);
+  if (data.erro) { alert(data.erro); return; }
+
+  Estado.palavra = data.palavra;
+  Estado.historico = data.historico;
+  Estado.passoAtual = data.historico.length - 1;
+
+  const statusEl = document.getElementById('status-resultado');
+  if (data.aceita) {
+    statusEl.textContent = 'STATUS: ACEITO';
+    statusEl.className = 'aceito';
+  } else {
+    statusEl.textContent = 'STATUS: REJEITADO';
+    statusEl.className = 'rejeitado';
+    document.body.classList.remove('shake');
+    void document.body.offsetWidth;
+    document.body.classList.add('shake');
+    document.body.classList.add('flash-red');
+    setTimeout(() => document.body.classList.remove('flash-red'), 600);
+  }
+  atualizarPassoInfo();
+  renderizarGrafo();
+  atualizarLog(Estado.historico[Estado.passoAtual] || []);
+}
+
+async function executarLote(arquivo) {
+  loading(true);
+  const data = await api('POST', '/api/lote', { arquivo });
+  loading(false);
+  console.log('[LOTE] resposta do servidor:', data);
+  if (data.erro) { alert('Erro: ' + data.erro); return; }
+  if (!data.resultados) { alert('Servidor não retornou resultados. Verifique o console.'); return; }
+
+  const tabela = document.getElementById('tabela-resultados');
+  tabela.innerHTML = '';
+
+  (data.resultados || []).forEach((r, idx) => {
+    const cls    = r.aceita ? 'aceito' : 'rejeitado';
+    const txt    = r.aceita ? 'ACEITO' : 'REJEITADO';
+    const svgId  = `grafo-lote-${idx}`;
+
+    const linha = document.createElement('div');
+    linha.className = 'res-linha';
+    linha.innerHTML = `
+      <div class="res-header" onclick="toggleGrafoLote(${idx}, this)">
+        <span class="res-palavra">${r.palavra || '(vazia)'}</span>
+        <div class="res-direita">
+          <span class="res-status ${cls}">${txt}</span>
+          <span class="res-toggle">▶</span>
+        </div>
+      </div>
+      <div class="res-grafo-container" id="grafo-lote-container-${idx}">
+        <svg class="res-grafo-svg" id="${svgId}"></svg>
+      </div>`;
+    tabela.appendChild(linha);
+
+    // Guarda os dados para renderizar quando expandir
+    linha.dataset.historico = JSON.stringify(r.historico || []);
+    linha.dataset.aceita    = r.aceita;
+    linha.dataset.rendered  = 'false';
+  });
+
+  irPara('resultados');
+}
+
+function toggleGrafoLote(idx, headerEl) {
+  const container = document.getElementById(`grafo-lote-container-${idx}`);
+  const toggle    = headerEl.querySelector('.res-toggle');
+  const linha     = headerEl.closest('.res-linha');
+  const aberto    = container.classList.toggle('aberto');
+  toggle.classList.toggle('aberto', aberto);
+
+  if (aberto && linha.dataset.rendered === 'false') {
+    linha.dataset.rendered = 'true';
+    const historico = JSON.parse(linha.dataset.historico);
+    const aceita    = linha.dataset.aceita === 'true';
+    renderizarGrafoLote(`grafo-lote-${idx}`, historico, aceita);
+  }
+}
+
+function renderizarGrafoLote(svgId, historico, aceita) {
+  const auto = Estado.automato;
+  if (!auto) return;
+
+  // Estados visitados em qualquer passo (para destacar arestas do caminho)
+  const todosEstados = new Set(historico.flat());
+  // Estados do último passo (finais atingidos)
+  const estadosFinaisSim = new Set(historico.length ? historico[historico.length - 1] : []);
+  const finais = new Set(auto.estadosFinais);
+
+  // Arestas que fazem parte do caminho percorrido:
+  // aresta (u→v) pertence ao caminho se existe passo i onde u ∈ hist[i] e v ∈ hist[i+1]
+  const arestasPercorridas = new Set();
+  for (let i = 0; i < historico.length - 1; i++) {
+    const atuais = historico[i];
+    const proximos = historico[i + 1];
+    auto.transicoes.forEach(t => {
+      if (atuais.includes(t.origem) && proximos.includes(t.destino)) {
+        arestasPercorridas.add(`${t.origem}__${t.destino}`);
+      }
+    });
+  }
+
+  // Reutiliza a função de renderização mas adaptada para o SVG do lote
+  const estadosSet = new Set([auto.estadoInicial, ...auto.estadosFinais]);
+  auto.transicoes.forEach(t => { estadosSet.add(t.origem); estadosSet.add(t.destino); });
+  const nodes = Array.from(estadosSet).map(id => ({ id }));
+
+  const linksMap = {};
+  auto.transicoes.forEach(t => {
+    const key = `${t.origem}__${t.destino}`;
+    if (!linksMap[key]) linksMap[key] = { source: t.origem, target: t.destino, simbolos: [], key };
+    linksMap[key].simbolos.push(t.simbolo === null ? 'ε' : t.simbolo);
+  });
+  const links = Object.values(linksMap).map(l => ({ ...l, label: l.simbolos.join(',') }));
+
+  const svg = d3.select(`#${svgId}`);
+  svg.selectAll('*').remove();
+
+  const w = svg.node().clientWidth  || 720;
+  const h = svg.node().clientHeight || 320;
+
+  const defs = svg.append('defs');
+  ['arrow', 'arrow-path'].forEach((id, i) => {
+    defs.append('marker')
+      .attr('id', `${id}-${svgId}`)
+      .attr('viewBox', '0 -5 10 10')
+      .attr('refX', 28).attr('refY', 0)
+      .attr('markerWidth', 6).attr('markerHeight', 6)
+      .attr('orient', 'auto')
+      .append('path').attr('d', 'M0,-5L10,0L0,5')
+      .attr('fill', i === 0 ? '#96917D' : (aceita ? '#648064' : '#A04646'));
+  });
+
+  const g = svg.append('g');
+  svg.call(d3.zoom().scaleExtent([0.3, 3]).on('zoom', e => g.attr('transform', e.transform)));
+
+  const sim = d3.forceSimulation(nodes)
+    .force('link',      d3.forceLink(links).id(d => d.id).distance(110))
+    .force('charge',    d3.forceManyBody().strength(-280))
+    .force('center',    d3.forceCenter(w / 2, h / 2))
+    .force('collision', d3.forceCollide(45));
+
+  const corCaminho = aceita ? '#648064' : '#A04646';
+
+  const edgeG = g.append('g');
+  const edgePaths = edgeG.selectAll('path')
+    .data(links).enter().append('path')
+    .attr('fill', 'none')
+    .attr('stroke',       d => arestasPercorridas.has(d.key) ? corCaminho : '#96917D')
+    .attr('stroke-width', d => arestasPercorridas.has(d.key) ? 2.5 : 1.5)
+    .attr('stroke-dasharray', d => arestasPercorridas.has(d.key) ? 'none' : '4,3')
+    .attr('marker-end',   d => arestasPercorridas.has(d.key)
+      ? `url(#arrow-path-${svgId})` : `url(#arrow-${svgId})`);
+
+  const edgeLabels = edgeG.selectAll('text')
+    .data(links).enter().append('text')
+    .attr('font-family', 'Share Tech Mono, monospace')
+    .attr('font-size', 10)
+    .attr('fill', d => arestasPercorridas.has(d.key) ? corCaminho : '#96917D')
+    .text(d => d.label);
+
+  const nodeG = g.append('g');
+  const nodeGroups = nodeG.selectAll('g')
+    .data(nodes).enter().append('g')
+    .call(d3.drag()
+      .on('start', (e, d) => { if (!e.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+      .on('drag',  (e, d) => { d.fx = e.x; d.fy = e.y; })
+      .on('end',   (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+
+  nodeGroups.filter(d => finais.has(d.id))
+    .append('circle').attr('r', 30).attr('fill', 'none')
+    .attr('stroke', '#96917D').attr('stroke-width', 1.2).attr('stroke-dasharray', '4,2');
+
+  nodeGroups.append('circle').attr('r', 22)
+    .attr('fill', d => estadosFinaisSim.has(d.id) ? corCaminho : '#3C3A34')
+    .attr('stroke', d => {
+      if (estadosFinaisSim.has(d.id)) return corCaminho;
+      if (finais.has(d.id)) return '#A04646';
+      return '#96917D';
+    })
+    .attr('stroke-width', d => finais.has(d.id) ? 2 : 1.2)
+    .attr('opacity', d => todosEstados.has(d.id) ? 1 : 0.4);
+
+  nodeGroups.filter(d => d.id === auto.estadoInicial)
+    .append('text').attr('x', -36).attr('y', 4)
+    .attr('fill', '#96917D').attr('font-size', 14)
+    .attr('font-family', 'Share Tech Mono, monospace').text('→');
+
+  nodeGroups.append('text')
+    .attr('font-family', 'Share Tech Mono, monospace')
+    .attr('font-size', 11).attr('fill', '#F5F2E8')
+    .attr('text-anchor', 'middle').attr('dominant-baseline', 'central')
+    .attr('pointer-events', 'none')
+    .text(d => d.id);
+
+  sim.on('tick', () => {
+    edgePaths.attr('d', d => {
+      const sx = d.source.x, sy = d.source.y, tx = d.target.x, ty = d.target.y;
+      if (d.source.id === d.target.id)
+        return `M${sx},${sy - 22} C${sx + 50},${sy - 65} ${sx - 50},${sy - 65} ${sx},${sy - 22}`;
+      const hasRev = links.find(l => l.source.id === d.target.id && l.target.id === d.source.id);
+      if (hasRev) {
+        const dx = tx - sx, dy = ty - sy, dr = Math.sqrt(dx*dx + dy*dy) * 1.1;
+        return `M${sx},${sy} A${dr},${dr} 0 0,1 ${tx},${ty}`;
+      }
+      return `M${sx},${sy} L${tx},${ty}`;
+    });
+
+    edgeLabels.attr('transform', d => {
+      if (d.source.id === d.target.id)
+        return `translate(${d.source.x + 34}, ${d.source.y - 58})`;
+      const mx = (d.source.x + d.target.x) / 2, my = (d.source.y + d.target.y) / 2;
+      const hasRev = links.find(l => l.source.id === d.target.id && l.target.id === d.source.id);
+      if (hasRev) {
+        const dx = d.target.x - d.source.x, dy = d.target.y - d.source.y;
+        const len = Math.sqrt(dx*dx + dy*dy);
+        return `translate(${mx - dy/len*16}, ${my + dx/len*16})`;
+      }
+      return `translate(${mx}, ${my - 7})`;
+    });
+
+    nodeGroups.attr('transform', d => `translate(${d.x},${d.y})`);
+  });
+}
+
+// Navegação por passo
+function mudarPasso(delta) {
+  if (!Estado.historico.length) return;
+  Estado.passoAtual = Math.max(0, Math.min(Estado.historico.length - 1, Estado.passoAtual + delta));
+  atualizarPassoInfo();
+  renderizarGrafo();
+  atualizarLog(Estado.historico[Estado.passoAtual] || []);
+}
+
+function atualizarPassoInfo() {
+  const info = document.getElementById('passo-info');
+  const prev = document.getElementById('btn-prev');
+  const next = document.getElementById('btn-next');
+  if (!Estado.historico.length) {
+    info.textContent = 'NENHUM TESTE ATIVO';
+    prev.disabled = next.disabled = true;
+    return;
+  }
+  const total = Estado.historico.length;
+  const simb = Estado.palavra[Estado.passoAtual - 1] || 'ε';
+  info.textContent = `PASSO ${Estado.passoAtual} / ${total - 1}  [ ${simb.toUpperCase()} ]`;
+  prev.disabled = Estado.passoAtual <= 0;
+  next.disabled = Estado.passoAtual >= total - 1;
+}
+
+function resetarSimulacao() {
+  Estado.historico = [];
+  Estado.passoAtual = 0;
+  Estado.palavra = '';
+  document.getElementById('input-palavra').value = '';
+  document.getElementById('status-resultado').textContent = 'AGUARDANDO';
+  document.getElementById('status-resultado').className = '';
+  atualizarPassoInfo();
+  if (Estado.automato) {
+    renderizarGrafo();
+    atualizarLog([Estado.automato.estadoInicial]);
+  }
+}
+// Log lateral
+function atualizarLog(estados) {
+  const log = document.getElementById('log-estados');
+  log.innerHTML = '';
+  if (!estados || estados.length === 0) {
+    log.innerHTML = '<span style="color:var(--line);font-size:11px;letter-spacing:2px;">VAZIO</span>';
+    return;
+  }
+  const ordenados = [...estados].sort();
+  ordenados.forEach(e => {
+    const div = document.createElement('div');
+    div.className = 'log-estado-item';
+    div.textContent = e;
+    log.appendChild(div);
+  });
+}
+// D3 — Renderização do grafo
+let simulacaoD3 = null;
+
+function renderizarGrafo() {
+  const auto = Estado.automato;
+  if (!auto) return;
+
+  const ativos = new Set(
+    Estado.historico.length
+      ? (Estado.historico[Estado.passoAtual] || [])
+      : [auto.estadoInicial]
+  );
+  const finais = new Set(auto.estadosFinais);
+
+  // Coletar todos os estados
+  const estadosSet = new Set([auto.estadoInicial, ...auto.estadosFinais]);
+  auto.transicoes.forEach(t => { estadosSet.add(t.origem); estadosSet.add(t.destino); });
+  const estados = Array.from(estadosSet);
+
+  const nodesMap = {};
+  const nodes = estados.map((id, i) => {
+    const n = { id, index: i };
+    nodesMap[id] = n;
+    return n;
+  });
+
+  // Agrupar arestas paralelas
+  const linksMap = {};
+  auto.transicoes.forEach(t => {
+    const key = `${t.origem}__${t.destino}`;
+    if (!linksMap[key]) linksMap[key] = { source: t.origem, target: t.destino, simbolos: [] };
+    linksMap[key].simbolos.push(t.simbolo === null ? 'ε' : t.simbolo);
+  });
+  const links = Object.values(linksMap).map(l => ({
+    ...l,
+    label: l.simbolos.join(',')
+  }));
+
+  const svg = d3.select('#grafo-svg');
+  svg.selectAll('*').remove();
+
+  const w = svg.node().clientWidth || 700;
+  const h = svg.node().clientHeight || 500;
+
+  // Defs para seta
+  const defs = svg.append('defs');
+  defs.append('marker')
+    .attr('id', 'arrow')
+    .attr('viewBox', '0 -5 10 10')
+    .attr('refX', 28)
+    .attr('refY', 0)
+    .attr('markerWidth', 6)
+    .attr('markerHeight', 6)
+    .attr('orient', 'auto')
+    .append('path')
+    .attr('d', 'M0,-5L10,0L0,5')
+    .attr('fill', '#96917D');
+
+  defs.append('marker')
+    .attr('id', 'arrow-active')
+    .attr('viewBox', '0 -5 10 10')
+    .attr('refX', 28)
+    .attr('refY', 0)
+    .attr('markerWidth', 6)
+    .attr('markerHeight', 6)
+    .attr('orient', 'auto')
+    .append('path')
+    .attr('d', 'M0,-5L10,0L0,5')
+    .attr('fill', '#BEA050');
+
+  const g = svg.append('g');
+
+  // Zoom
+  svg.call(d3.zoom().scaleExtent([0.3, 3]).on('zoom', e => g.attr('transform', e.transform)));
+
+  // Simulação de força
+  if (simulacaoD3) simulacaoD3.stop();
+
+  simulacaoD3 = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(links).id(d => d.id).distance(140))
+    .force('charge', d3.forceManyBody().strength(-320))
+    .force('center', d3.forceCenter(w / 2, h / 2))
+    .force('collision', d3.forceCollide(50));
+
+  // Arestas
+  const edgeG = g.append('g').attr('class', 'edges');
+  const edgePaths = edgeG.selectAll('path')
+    .data(links)
+    .enter().append('path')
+    .attr('class', 'edge-line')
+    .attr('stroke', '#96917D')
+    .attr('stroke-width', 1.8)
+    .attr('fill', 'none')
+    .attr('marker-end', 'url(#arrow)');
+
+  // Rótulos de arestas
+  const edgeLabels = edgeG.selectAll('text')
+    .data(links)
+    .enter().append('text')
+    .attr('class', 'edge-label')
+    .text(d => d.label);
+
+  // Nós
+  const nodeG = g.append('g').attr('class', 'nodes');
+  const nodeGroups = nodeG.selectAll('g')
+    .data(nodes)
+    .enter().append('g')
+    .call(d3.drag()
+      .on('start', (e, d) => { if (!e.active) simulacaoD3.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+      .on('drag',  (e, d) => { d.fx = e.x; d.fy = e.y; })
+      .on('end',   (e, d) => { if (!e.active) simulacaoD3.alphaTarget(0); d.fx = null; d.fy = null; }));
+
+  // Anel externo para estados finais
+  nodeGroups.filter(d => finais.has(d.id))
+    .append('circle')
+    .attr('r', 34)
+    .attr('fill', 'none')
+    .attr('stroke', '#96917D')
+    .attr('stroke-width', 1.5)
+    .attr('stroke-dasharray', '4,2');
+
+  // Círculo principal
+  nodeGroups.append('circle')
+    .attr('class', 'node-circle')
+    .attr('r', 26)
+    .attr('fill', d => ativos.has(d.id) ? '#BEA050' : '#3C3A34')
+    .attr('stroke', d => {
+      if (ativos.has(d.id)) return '#D4B860';
+      if (finais.has(d.id)) return '#A04646';
+      return '#96917D';
+    })
+    .attr('stroke-width', d => finais.has(d.id) ? 2.5 : 1.5);
+
+  // Seta de estado inicial
+  nodeGroups.filter(d => d.id === auto.estadoInicial)
+    .append('text')
+    .attr('x', -42).attr('y', 4)
+    .attr('fill', '#96917D')
+    .attr('font-size', 18)
+    .attr('font-family', 'Share Tech Mono, monospace')
+    .text('→');
+
+  // Rótulo do nó
+  nodeGroups.append('text')
+    .attr('class', 'node-label')
+    .text(d => d.id);
+
+  // Tick
+  simulacaoD3.on('tick', () => {
+    edgePaths.attr('d', d => {
+      const sx = d.source.x, sy = d.source.y;
+      const tx = d.target.x, ty = d.target.y;
+      if (d.source.id === d.target.id) {
+        // Self-loop
+        const r = 30;
+        return `M${sx},${sy - 26} C${sx + 60},${sy - 80} ${sx - 60},${sy - 80} ${sx},${sy - 26}`;
+      }
+      // Checar se existe aresta reversa para curvar
+      const hasReverse = links.find(l =>
+        l.source.id === d.target.id && l.target.id === d.source.id);
+      if (hasReverse) {
+        const dx = tx - sx, dy = ty - sy;
+        const dr = Math.sqrt(dx*dx + dy*dy) * 1.1;
+        return `M${sx},${sy} A${dr},${dr} 0 0,1 ${tx},${ty}`;
+      }
+      return `M${sx},${sy} L${tx},${ty}`;
+    });
+
+    edgeLabels.attr('transform', d => {
+      if (d.source.id === d.target.id) {
+        return `translate(${d.source.x + 40}, ${d.source.y - 70})`;
+      }
+      const mx = (d.source.x + d.target.x) / 2;
+      const my = (d.source.y + d.target.y) / 2;
+      const hasReverse = links.find(l =>
+        l.source.id === d.target.id && l.target.id === d.source.id);
+      if (hasReverse) {
+        const dx = d.target.x - d.source.x, dy = d.target.y - d.source.y;
+        const len = Math.sqrt(dx*dx + dy*dy);
+        return `translate(${mx - dy/len*20}, ${my + dx/len*20})`;
+      }
+      return `translate(${mx}, ${my - 8})`;
+    });
+
+    nodeGroups.attr('transform', d => `translate(${d.x},${d.y})`);
+  });
+}
+
+window.addEventListener('load', () => {
+  irPara('menu');
+});
+</script>
+</body>
+</html>
